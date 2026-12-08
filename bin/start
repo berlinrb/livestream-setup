@@ -2,13 +2,11 @@
 # Starts OBS with the Berlin.rb profile and scenes, on "Starting soon".
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
-meetup="$(cat "$root/out/current/meetup" 2>/dev/null)" || { echo "Run bin/setup first." >&2; exit 1; }
+meetup="$(cat "$root/out/meetup" 2>/dev/null)" || { echo "Run bin/setup first." >&2; exit 1; }
 
-echo "Berlin.rb #$meetup"
+echo "Berlin.rb #$meetup: Page Down / Page Up step through the scenes."
 if [[ -f "$root/out/$meetup/speaker-link.txt" ]]; then
   echo "Speakers share their screen at: $(cat "$root/out/$meetup/speaker-link.txt")"
 fi
-echo "F1 Starting soon  F2 Camera  F3 Slides + camera  F4 Slides  F5 Break  F6 Ending  F9 chapter marker"
-echo "bin/talk N switches the overlays to talk N."
 
 exec obs --profile "Berlin.rb" --collection "Berlin.rb" --scene "Starting soon" "$@"

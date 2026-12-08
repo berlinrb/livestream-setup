@@ -19,6 +19,7 @@ OptionParser.new do |o|
   o.banner = "Usage: bin/setup [options]"
   o.on("--meetup N", Integer, "Meetup number (default: the next one)") { options[:meetup] = _1 }
   o.on("--meetups SOURCE", "meetups.yml path or URL (default: berlinrb.org on GitHub)") { options["meetups"] = _1 }
+  o.on("--order NAMES", Array, "Running order, e.g. Marco,Alex,Andrew (kept for the next runs)") { options[:order] = _1 }
   o.on("--camera DEVICE", "Camera device, or auto") { options["camera"] = _1 }
   o.on("--slides SOURCE", "auto, ninja (screen share) or a capture device") { options["slides"] = _1 }
   o.on("--swap", "Swap the camera and the slides capture devices") { options[:swap] = true }
@@ -43,16 +44,30 @@ if system("pgrep -x obs >/dev/null") && !options[:force]
   abort "OBS is running. Quit it first: OBS writes its own configuration on exit, over this one."
 end
 
-meetup = Meetup.load(config["meetups"], number: options[:meetup])
+meetup = begin
+  Config.meetup(config["meetups"], number: options[:meetup], order: options[:order])
+rescue ArgumentError => e
+  abort e.message
+end
 out = Config.out_dir(meetup)
 FileUtils.mkdir_p(out)
 step "#{meetup.name}, #{meetup.date_label}#{", #{meetup.venue}" if meetup.venue}"
 meetup.talks.each { puts "  #{_1.number}. #{_1.speaker}: #{_1.title}" }
+puts "  (bin/setup --order #{meetup.talks.map { _1.speaker.split.first }.join(",")} changes the running order)"
 
 step "Video"
 devices = Devices.video
 camera, slides = Devices.assign(devices, camera: config["camera"], slides: config["slides"].to_s,
                                          camera_match: config["camera_match"], swap: options[:swap])
+if camera && !camera.readable?
+  if (copy = Devices.loopback_for(camera))
+    warn_line "#{camera.name} belongs to another program (v4l2-relayd?): using its copy, #{copy.path}, at that copy's resolution."
+    warn_line "For the full picture: sudo systemctl stop 'v4l2-relayd@*' && sudo chmod 666 #{File.realpath(camera.path)}, then bin/setup again."
+    camera = copy
+  else
+    warn_line "Can't open #{camera.path}: check its permissions (ls -l #{File.realpath(camera.path)})."
+  end
+end
 camera ? ok("Camera: #{camera.name} (#{camera.path})") : warn_line("No camera found. Plug in the Cam Link and run setup again.")
 if slides
   ok "Slides: #{slides.name} over HDMI (#{slides.path})"
@@ -113,11 +128,6 @@ else
   files = Graphics.new(meetup, out).render
   ok "Rendered #{files.size} files into #{out}"
 end
-current = Config.current_dir
-FileUtils.mkdir_p(current)
-File.write(File.join(current, "meetup"), meetup.number.to_s)
-system(File.join(__dir__, "talk"), "0", out: File::NULL) or abort "bin/talk 0 failed"
-ok "Overlays set to the welcome (bin/talk N switches to talk N)"
 
 step "Screen sharing"
 ninja = Ninja.stream_id(File.join(out, "ninja-id"), meetup)
@@ -127,13 +137,15 @@ ok "(also in #{File.join(out, "speaker-link.txt")})"
 
 step "OBS"
 recordings = File.expand_path(config["recordings"])
-obs = OBS.new(camera:, slides_device: slides, ninja_url: Ninja.obs_url(ninja), mic:,
-              mic_delay_ms: mic_is_camera ? 0 : config["mic_delay_ms"], camera_audio:, graphics: out, current:)
+obs = OBS.new(meetup:, camera:, slides_device: slides, ninja_url: Ninja.obs_url(ninja), mic:,
+              mic_delay_ms: mic_is_camera ? 0 : config["mic_delay_ms"], camera_audio:, graphics: out,
+              script: File.join(ROOT, "obs", "berlinrb.lua"))
 obs.write(dir: OBS.config_dir, encoder:, encoder_settings: stream_settings, record_settings:,
           stream_key: key.to_s.empty? ? nil : key, recordings:, fps: config["fps"],
           filename: "berlinrb-#{meetup.number} %CCYY-%MM-%DD %hh-%mm-%ss")
 ok "Profile and scene collection \"#{OBS::NAME}\" in #{OBS.config_dir}"
-ok "Recordings go to #{recordings} (Hybrid MP4, with chapter markers)"
+ok "Recordings go to #{recordings} (Hybrid MP4, a chapter at every scene change)"
+File.write(File.join(ROOT, "out", "meetup"), meetup.number.to_s)
 
 # Record whenever streaming, and keep recording if the stream drops.
 user_ini = File.join(OBS.config_dir, "user.ini")
@@ -154,10 +166,5 @@ else
   warn_line "Open OBS once, then run setup again, so it can turn on recording while streaming."
 end
 
-puts <<~NEXT
-
-  \e[1mReady.\e[0m Start OBS with bin/start.
-    F1 Starting soon   F2 Camera   F3 Slides + camera   F4 Slides   F5 Break   F6 Ending
-    F9 marks a chapter in the recording: press it when each talk starts and ends.
-    bin/talk N switches the speaker overlays to talk N (0 is the welcome).
-NEXT
+puts "\n\e[1mReady.\e[0m Start OBS with bin/start. Page Down / Page Up step through the scenes:"
+obs.scene_names.each { puts "    #{_1 == OBS::FACE_CAM ? "  tools: " : "  "}#{_1}" }

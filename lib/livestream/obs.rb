@@ -4,39 +4,45 @@ require "securerandom"
 
 module Livestream
   # Writes the "Berlin.rb" OBS profile (output, encoder, stream) and scene
-  # collection (sources and scenes) into OBS's configuration folder.
+  # collection, whose scene list is the evening's running order:
+  #
+  #   Starting soon, Welcome, then per talk "<Speaker>: intro" (camera with
+  #   name and title, also for questions) and "<Speaker>: slides" (the slides
+  #   full screen with the speaker in a circle), a break before each talk but
+  #   the first, and Ending. After Ending come the tools: Face cam (where the
+  #   circle's crop is set), Slides input (HDMI or screen sharing) and Slides
+  #   only (no camera, for code).
+  #
+  # obs/berlinrb.lua steps through them with Page Down and Page Up and marks
+  # each scene change in the recording.
   class OBS
     NAME = "Berlin.rb"
     WIDTH = 1920
     HEIGHT = 1080
 
-    # Where things sit in "Slides + camera": the slides on the left, the
-    # speaker on the right, the talk strip below (drawn into strip.png).
-    SLIDES_BOX = { x: 40, y: 40, w: 1440, h: 810 }.freeze
-    CAMERA_BOX = { x: 1504, y: 40, w: 376, h: 810 }.freeze
+    # The speaker's circle over the slides: its diameter and top-left corner.
+    CIRCLE = 300
+    CIRCLE_AT = { x: WIDTH - 56 - CIRCLE, y: HEIGHT - 56 - CIRCLE }.freeze
 
-    # Scene name => hotkey. Hotkeys work while the OBS window has focus.
-    SCENES = {
-      "Starting soon" => "OBS_KEY_F1",
-      "Camera" => "OBS_KEY_F2",
-      "Slides + camera" => "OBS_KEY_F3",
-      "Slides" => "OBS_KEY_F4",
-      "Break" => "OBS_KEY_F5",
-      "Ending" => "OBS_KEY_F6"
-    }.freeze
-    CHAPTER_KEY = "OBS_KEY_F9"
+    FACE_CAM = "Face cam"
     SLIDES_INPUT = "Slides input"
+    SLIDES_ONLY = "Slides only"
+    LAST = "Ending"
 
-    # OBS alignment flags.
+    # OBS alignment flags and bounds types.
     TOP_LEFT = 5
     CENTER = 0
-    # OBS bounds types.
     SCALE_INNER = 2
     SCALE_OUTER = 3
 
     def self.config_dir = File.join(ENV.fetch("XDG_CONFIG_HOME", File.expand_path("~/.config")), "obs-studio")
 
-    def initialize(camera:, slides_device:, ninja_url:, mic:, mic_delay_ms:, camera_audio:, graphics:, current:)
+    def self.intro(talk) = "#{talk.speaker}: intro"
+    def self.slides(talk) = "#{talk.speaker}: slides"
+    def self.break_before(talk) = "Break, then #{talk.speaker}"
+
+    def initialize(meetup:, camera:, slides_device:, ninja_url:, mic:, mic_delay_ms:, camera_audio:, graphics:, script:)
+      @meetup = meetup
       @camera = camera
       @slides_device = slides_device
       @ninja_url = ninja_url
@@ -44,9 +50,16 @@ module Livestream
       @mic_delay_ms = mic_delay_ms
       @camera_audio = camera_audio
       @graphics = graphics
-      @current = current
-      @sources = []
+      @script = script
       @uuids = {}
+    end
+
+    # The running order, then the tools.
+    def scene_names
+      talks = @meetup.talks.each_with_index.flat_map do |talk, index|
+        [*(self.class.break_before(talk) if index.positive?), self.class.intro(talk), self.class.slides(talk)]
+      end
+      ["Starting soon", "Welcome", *talks, LAST, FACE_CAM, SLIDES_INPUT, SLIDES_ONLY]
     end
 
     # The scene collection, as OBS stores it in basic/scenes/<name>.json.
@@ -58,9 +71,9 @@ module Livestream
         "name" => NAME,
         "sources" => @sources,
         "groups" => [],
-        "scene_order" => [*SCENES.keys, SLIDES_INPUT].map { { "name" => _1 } },
-        "current_scene" => SCENES.keys.first,
-        "current_program_scene" => SCENES.keys.first,
+        "scene_order" => scene_names.map { { "name" => _1 } },
+        "current_scene" => scene_names.first,
+        "current_program_scene" => scene_names.first,
         "current_transition" => "Fade",
         "transition_duration" => 300,
         "transitions" => [],
@@ -68,7 +81,7 @@ module Livestream
         "saved_projectors" => [],
         "preview_locked" => false,
         "scaling_enabled" => false,
-        "modules" => {},
+        "modules" => { "scripts-tool" => [{ "path" => @script, "settings" => {} }] },
         "resolution" => { "x" => WIDTH, "y" => HEIGHT },
         "version" => 2
       }
@@ -99,7 +112,6 @@ module Livestream
     end
 
     def profile_ini(encoder:, recordings:, fps:, filename:)
-      hotkey = ->(key) { JSON.generate("bindings" => [{ "key" => key }]) }
       <<~INI
         [General]
         Name=#{NAME}
@@ -139,9 +151,6 @@ module Livestream
         [Audio]
         SampleRate=48000
         ChannelSetup=Stereo
-
-        [Hotkeys]
-        OBSBasic.AddChapterMarker=#{hotkey.(CHAPTER_KEY)}
       INI
     end
 
@@ -154,12 +163,13 @@ module Livestream
              { "url" => @ninja_url, "width" => WIDTH, "height" => HEIGHT, "fps_custom" => false,
                "reroute_audio" => true, "restart_when_active" => false, "shutdown" => false })
 
-      image("Background", "background.png")
       image("Starting soon card", "starting.png")
       image("Ending card", "ending.png")
-      source("Talk strip", "image_source", { "file" => File.join(@current, "strip.png"), "unload" => false })
-      source("Lower third", "image_source", { "file" => File.join(@current, "lower-third.png"), "unload" => false })
-      source("Break card", "image_source", { "file" => File.join(@current, "break.png"), "unload" => false })
+      @meetup.talks.each do |talk|
+        image("#{talk.speaker}: name", "lower-third-#{talk.number}.png")
+        image("#{talk.speaker}: circle", "circle-#{talk.number}.png")
+        image("#{talk.speaker}: break card", "break-#{talk.number}.png")
+      end
 
       mic_delay = @camera_audio == @mic ? 0 : @mic_delay_ms
       source("Mic", "pulse_input_capture", { "device_id" => @mic }, sync: mic_delay * 1_000_000, mixers: 0xff,
@@ -171,31 +181,47 @@ module Livestream
              ])
       return if @camera_audio.nil? || @camera_audio == @mic
 
-      # A backup: the camera's own microphone, muted until needed.
+      # A backup: the camera's own audio, muted until needed.
       source("Camera audio", "pulse_input_capture", { "device_id" => @camera_audio }, mixers: 0xff, muted: true)
     end
 
     def build_scenes
-      slides_items = []
-      slides_items << item("Slides (screen share)", visible: @slides_device.nil?, **fit(0, 0, WIDTH, HEIGHT))
-      slides_items << item("Slides (HDMI)", **fit(0, 0, WIDTH, HEIGHT)) if @slides_device
-      scene(SLIDES_INPUT, slides_items)
+      audio = -> { [item("Mic"), (item("Camera audio") if find("Camera audio"))].compact }
+      camera = -> { @camera ? [item("Camera input", **fill(0, 0, WIDTH, HEIGHT))] : [] }
 
-      audio = [item("Mic"), (item("Camera audio") if find("Camera audio"))].compact
-      camera = ->(**box) { @camera ? [item("Camera input", **box)] : [] }
+      # The tools first: the other scenes are built from them.
+      scene(SLIDES_INPUT, [
+        item("Slides (screen share)", visible: @slides_device.nil?, **fit(0, 0, WIDTH, HEIGHT)),
+        *(@slides_device ? [item("Slides (HDMI)", **fit(0, 0, WIDTH, HEIGHT))] : [])
+      ])
+      # The camera, cut to a circle around the middle of the picture: move and
+      # zoom the camera in this scene to put the speaker's face there.
+      scene(FACE_CAM, camera.(), filters: [
+        filter("Circle", "mask_filter_v2", { "type" => "mask_alpha_filter.effect",
+                                             "image_path" => File.join(@graphics, "mask.png"), "stretch" => true })
+      ])
+      scene(SLIDES_ONLY, [item(SLIDES_INPUT, **fit(0, 0, WIDTH, HEIGHT)), *audio.()])
 
-      scene("Starting soon", [item("Starting soon card"), *audio], hotkey: SCENES["Starting soon"])
-      scene("Camera", [*camera.(**fill(0, 0, WIDTH, HEIGHT)), item("Lower third"), *audio], hotkey: SCENES["Camera"])
-      scene("Slides + camera", [
-        item("Background"),
-        item(SLIDES_INPUT, **fit(*SLIDES_BOX.values)),
-        *camera.(**fill(*CAMERA_BOX.values)),
-        item("Talk strip"),
-        *audio
-      ], hotkey: SCENES["Slides + camera"])
-      scene("Slides", [item(SLIDES_INPUT, **fit(0, 0, WIDTH, HEIGHT)), *audio], hotkey: SCENES["Slides"])
-      scene("Break", [item("Break card"), *audio], hotkey: SCENES["Break"])
-      scene("Ending", [item("Ending card"), *audio], hotkey: SCENES["Ending"])
+      scene("Starting soon", [item("Starting soon card"), *audio.()])
+      scene("Welcome", [*camera.(), *audio.()])
+      @meetup.talks.each_with_index do |talk, index|
+        scene(self.class.break_before(talk), [item("#{talk.speaker}: break card"), *audio.()]) if index.positive?
+        scene(self.class.intro(talk), [*camera.(), item("#{talk.speaker}: name"), *audio.()])
+        scene(self.class.slides(talk), [
+          item(SLIDES_INPUT, **fit(0, 0, WIDTH, HEIGHT)),
+          face_cam,
+          item("#{talk.speaker}: circle"),
+          *audio.()
+        ])
+      end
+      scene(LAST, [item("Ending card"), *audio.()])
+    end
+
+    # Face cam shrunk into the circle: the middle square of the picture,
+    # cropped and scaled to CIRCLE pixels.
+    def face_cam
+      side = (WIDTH - HEIGHT) / 2
+      item(FACE_CAM, x: CIRCLE_AT[:x], y: CIRCLE_AT[:y], scale: CIRCLE.to_f / HEIGHT, crop_left: side, crop_right: side)
     end
 
     # A capture device left at whatever the signal is (OBS's "Leave
@@ -223,22 +249,23 @@ module Livestream
         "hotkeys" => {}, "private_settings" => {} }
     end
 
-    def scene(name, items, hotkey: nil)
+    def scene(name, items, filters: [])
       items.each_with_index { |entry, index| entry["id"] = index + 1 }
-      source(name, "scene", { "id_counter" => items.size, "custom_size" => false, "items" => items })
-      @sources.last["hotkeys"] = { "OBSBasic.SelectScene" => hotkey ? [{ "key" => hotkey }] : [] }
+      source(name, "scene", { "id_counter" => items.size, "custom_size" => false, "items" => items }, filters:)
+      @sources.last["hotkeys"] = { "OBSBasic.SelectScene" => [] }
     end
 
     def find(name) = @sources.find { _1["name"] == name }
 
-    def item(name, visible: true, x: 0, y: 0, bounds: nil, bounds_type: 0, crop: false, align: TOP_LEFT)
+    def item(name, visible: true, x: 0, y: 0, scale: 1.0, bounds: nil, bounds_type: 0, crop: false,
+             crop_left: 0, crop_right: 0)
       source = find(name) or raise "No source #{name}"
       {
         "name" => name, "source_uuid" => source["uuid"], "visible" => visible, "locked" => false, "rot" => 0.0,
-        "pos" => { "x" => x.to_f, "y" => y.to_f }, "scale" => { "x" => 1.0, "y" => 1.0 }, "align" => align,
+        "pos" => { "x" => x.to_f, "y" => y.to_f }, "scale" => { "x" => scale, "y" => scale }, "align" => TOP_LEFT,
         "bounds_type" => bounds_type, "bounds_align" => CENTER, "bounds_crop" => crop,
         "bounds" => { "x" => (bounds || [0, 0])[0].to_f, "y" => (bounds || [0, 0])[1].to_f },
-        "crop_left" => 0, "crop_top" => 0, "crop_right" => 0, "crop_bottom" => 0,
+        "crop_left" => crop_left, "crop_top" => 0, "crop_right" => crop_right, "crop_bottom" => 0,
         "scale_filter" => "disable", "blend_method" => "default", "blend_type" => "normal",
         "private_settings" => {}
       }

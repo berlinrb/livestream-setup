@@ -18,8 +18,9 @@ camera_match: "Cam Link"
 slides: auto
 
 # The microphone: "auto", or a PulseAudio/PipeWire source name
-# (pactl list short sources). auto prefers a USB audio interface, then the
-# camera's own audio through the capture device, then the default source.
+# (pactl list short sources). auto prefers the camera's own audio through the
+# capture device (a wireless mic into the camera arrives in sync with the
+# picture), then a USB audio interface, then the default source.
 mic: auto
 # How long the camera picture lags behind a separate microphone, in
 # milliseconds. 95 was measured with an a6400 at 4K25 through a Cam Link 4K.

@@ -33,18 +33,18 @@ class DevicesTest < Minitest::Test
     assert_equal [nil, nil], Livestream::Devices.assign([])
   end
 
-  def test_prefers_a_usb_audio_interface
+  def test_prefers_the_camera_audio
     sources = [A.new(name: "alsa_input.pci-0000_c4_00.6.analog-stereo", description: "Laptop"),
                A.new(name: "alsa_input.usb-Elgato_Cam_Link_4K_1-03.analog-stereo", description: "Cam Link"),
                A.new(name: "alsa_input.usb-Behringer_FLOW_8-00.Recording__Mic1__source", description: "FLOW 8")]
-    assert_equal ["alsa_input.usb-Behringer_FLOW_8-00.Recording__Mic1__source", false], Livestream::Devices.microphone(sources)
+    assert_equal ["alsa_input.usb-Elgato_Cam_Link_4K_1-03.analog-stereo", true], Livestream::Devices.microphone(sources)
     assert_equal "alsa_input.usb-Elgato_Cam_Link_4K_1-03.analog-stereo", Livestream::Devices.camera_audio(sources)
   end
 
-  def test_falls_back_to_the_camera_audio
+  def test_falls_back_to_a_usb_audio_interface
     sources = [A.new(name: "alsa_input.pci-0000_c4_00.6.analog-stereo", description: "Laptop"),
-               A.new(name: "alsa_input.usb-Elgato_Cam_Link_4K_1-03.analog-stereo", description: "Cam Link")]
-    assert_equal ["alsa_input.usb-Elgato_Cam_Link_4K_1-03.analog-stereo", true], Livestream::Devices.microphone(sources)
+               A.new(name: "alsa_input.usb-Behringer_FLOW_8-00.Recording__Mic1__source", description: "FLOW 8")]
+    assert_equal ["alsa_input.usb-Behringer_FLOW_8-00.Recording__Mic1__source", false], Livestream::Devices.microphone(sources)
   end
 
   def test_falls_back_to_the_default_input

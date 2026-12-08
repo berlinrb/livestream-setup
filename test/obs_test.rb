@@ -4,44 +4,63 @@ require "tmpdir"
 class OBSTest < Minitest::Test
   V = Livestream::Devices::Video
 
-  def obs(slides: nil, camera_audio: "camlink-audio", mic: "flow8")
-    Livestream::OBS.new(camera: V.new(path: "/dev/v4l/by-id/cam", name: "Cam Link 4K"), slides_device: slides,
-                        ninja_url: "https://vdo.ninja/?view=x", mic:, mic_delay_ms: 95, camera_audio:,
-                        graphics: "/g", current: "/c")
+  def meetup = Livestream::Meetup.load(File.join(FIXTURES, "meetups.yml"), number: 4, order: %w[Marco Alex Andrew])
+
+  def obs(slides: nil, camera_audio: "camlink-audio", mic: "flow8", camera: V.new(path: "/dev/v4l/by-id/cam", name: "Cam Link 4K"))
+    Livestream::OBS.new(meetup:, camera:, slides_device: slides, ninja_url: "https://vdo.ninja/?view=x", mic:,
+                        mic_delay_ms: 95, camera_audio:, graphics: "/g", script: "/s/berlinrb.lua")
   end
+
+  def hdmi = V.new(path: "/dev/v4l/by-id/hdmi", name: "USB Video")
 
   def scenes(collection) = collection["sources"].select { _1["id"] == "scene" }
 
   def items(collection, name) = collection["sources"].find { _1["name"] == name }["settings"]["items"]
 
-  def test_every_scene_item_points_at_a_source
-    [obs, obs(slides: V.new(path: "/dev/v4l/by-id/hdmi", name: "USB Video"))].each do |o|
+  def test_the_scene_list_is_the_running_order
+    assert_equal ["Starting soon", "Welcome",
+                  "Marco Roth: intro", "Marco Roth: slides",
+                  "Break, then Alex Adam", "Alex Adam: intro", "Alex Adam: slides",
+                  "Break, then Andrew Culver", "Andrew Culver: intro", "Andrew Culver: slides",
+                  "Ending", "Face cam", "Slides input", "Slides only"],
+                 obs.scene_collection["scene_order"].map { _1["name"] }
+  end
+
+  def test_every_scene_item_points_at_a_source_and_names_are_unique
+    [obs, obs(slides: hdmi), obs(camera: nil)].each do |o|
       collection = o.scene_collection
       uuids = collection["sources"].to_h { [_1["uuid"], _1["name"]] }
       scenes(collection).each do |scene|
         scene["settings"]["items"].each { assert_equal _1["name"], uuids[_1["source_uuid"]] }
+        ids = scene["settings"]["items"].map { _1["id"] }
+        assert_equal (1..ids.size).to_a, ids
       end
+      names = collection["sources"].map { _1["name"] }
+      assert_equal names.uniq, names
       assert_equal collection["scene_order"].map { _1["name"] }.sort, scenes(collection).map { _1["name"] }.sort
     end
   end
 
-  def test_scenes_and_hotkeys
+  def test_scenes
     collection = obs.scene_collection
-    Livestream::OBS::SCENES.each do |name, key|
-      scene = collection["sources"].find { _1["name"] == name }
-      assert_equal [{ "key" => key }], scene["hotkeys"]["OBSBasic.SelectScene"]
-    end
-    assert_equal "Starting soon", collection["current_scene"]
+    assert_equal ["Camera input", "Mic", "Camera audio"], items(collection, "Welcome").map { _1["name"] }
+    assert_equal ["Camera input", "Marco Roth: name", "Mic", "Camera audio"], items(collection, "Marco Roth: intro").map { _1["name"] }
+    slides = items(collection, "Marco Roth: slides")
+    assert_equal ["Slides input", "Face cam", "Marco Roth: circle", "Mic", "Camera audio"], slides.map { _1["name"] }
+    face = slides[1]
+    assert_equal [420, 420], [face["crop_left"], face["crop_right"]]
+    assert_in_delta 300.0 / 1080, face["scale"]["x"]
+    assert_equal "mask_filter_v2", collection["sources"].find { _1["name"] == "Face cam" }["filters"].first["id"]
+    assert_equal [{ "path" => "/s/berlinrb.lua", "settings" => {} }], collection["modules"]["scripts-tool"]
   end
 
   def test_screen_sharing_shows_without_a_capture_device
-    slides = items(obs.scene_collection, "Slides input")
-    assert_equal [["Slides (screen share)", true]], slides.map { [_1["name"], _1["visible"]] }
+    assert_equal [["Slides (screen share)", true]], items(obs.scene_collection, "Slides input").map { [_1["name"], _1["visible"]] }
   end
 
   def test_a_capture_device_shows_with_screen_sharing_hidden_behind_it
-    slides = items(obs(slides: V.new(path: "/dev/v4l/by-id/hdmi", name: "USB Video")).scene_collection, "Slides input")
-    assert_equal [["Slides (screen share)", false], ["Slides (HDMI)", true]], slides.map { [_1["name"], _1["visible"]] }
+    assert_equal [["Slides (screen share)", false], ["Slides (HDMI)", true]],
+                 items(obs(slides: hdmi).scene_collection, "Slides input").map { [_1["name"], _1["visible"]] }
   end
 
   def test_a_separate_mic_is_delayed_to_the_camera_and_the_camera_audio_kept_muted
@@ -69,19 +88,8 @@ class OBSTest < Minitest::Test
       ini = File.read(File.join(profile, "basic.ini"))
       assert_includes ini, "Encoder=ffmpeg_vaapi_tex"
       assert_includes ini, "RecFormat2=hybrid_mp4"
-      assert_includes ini, 'OBSBasic.AddChapterMarker={"bindings":[{"key":"OBS_KEY_F9"}]}'
       assert JSON.parse(File.read(File.join(dir, "basic", "scenes", "Berlin.rb.json")))["sources"].any?
       assert Dir.glob(File.join(dir, "basic", "scenes", "*.bak")).any?
     end
-  end
-end
-
-class OBSNamesTest < Minitest::Test
-  def test_source_names_are_unique
-    obs = Livestream::OBS.new(camera: Livestream::Devices::Video.new(path: "/dev/a", name: "Cam"),
-                              slides_device: Livestream::Devices::Video.new(path: "/dev/b", name: "HDMI"),
-                              ninja_url: "u", mic: "m", mic_delay_ms: 95, camera_audio: "c", graphics: "/g", current: "/c")
-    names = obs.scene_collection["sources"].map { _1["name"] }
-    assert_equal names.uniq, names
   end
 end

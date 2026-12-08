@@ -20,7 +20,9 @@ module Livestream
 
     attr_reader :number, :date, :starts_at, :venue, :address, :talks
 
-    def self.load(source, number: nil, today: Date.today)
+    # order: speakers' names (or a part of each, such as a first name) in the
+    # order they speak, when it isn't the order berlinrb.org lists them in.
+    def self.load(source, number: nil, today: Date.today, order: nil)
       list = YAML.safe_load(read(source), permitted_classes: [Date])
       data =
         if number
@@ -29,7 +31,7 @@ module Livestream
           list.select { Date.parse(_1["date"].to_s) >= today }.min_by { Date.parse(_1["date"].to_s) } ||
             list.max_by { _1["number"] }
         end
-      new(data)
+      new(data, order:)
     end
 
     def self.read(source)
@@ -41,16 +43,29 @@ module Livestream
       response.body
     end
 
-    def initialize(data)
+    def initialize(data, order: nil)
       @number = data["number"]
       @date = Date.parse(data["date"].to_s)
       @starts_at = data["starts_at"]
       @venue = data["venue"]
       @address = data["address"]
-      @talks = (data["talks"] || []).each_with_index.map do |talk, index|
+      talks = data["talks"] || []
+      talks = reorder(talks, order) if order && !order.empty?
+      @talks = talks.each_with_index.map do |talk, index|
         Talk.new(number: index + 1, speaker: talk["speaker"], title: talk["title"] || "Talk to be announced",
                  format: talk["format"], abstract: talk["abstract"])
       end
+    end
+
+    def reorder(talks, order)
+      picked = order.map do |name|
+        matches = talks.select { _1["speaker"].to_s.downcase.include?(name.strip.downcase) }
+        raise ArgumentError, "No talk by #{name.strip} at ##{@number}" if matches.empty?
+        raise ArgumentError, "#{name.strip} matches #{matches.map { _1["speaker"] }.join(" and ")}" if matches.size > 1
+
+        matches.first
+      end
+      picked.uniq + (talks - picked)
     end
 
     def name = "Berlin.rb ##{number}"

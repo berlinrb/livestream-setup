@@ -1,8 +1,25 @@
 require_relative "test_helper"
 
 class CutTest < Minitest::Test
-  def test_pairs_markers_into_talks
-    assert_equal [[10, 20], [30, 40], [50, nil]], Livestream::Cut.pair([10, 20, 30, 40, 50], 3)
+  C = Livestream::Cut::Chapter
+
+  def chapters
+    [C.new(time: 0, title: "Starting soon"), C.new(time: 300, title: "Welcome"),
+     C.new(time: 400, title: "Marco Roth: intro"), C.new(time: 460, title: "Marco Roth: slides"),
+     C.new(time: 2800, title: "Marco Roth: intro"), C.new(time: 3100, title: "Break, then Alex Adam"),
+     C.new(time: 3700, title: "Alex Adam: intro"), C.new(time: 3720, title: "Alex Adam: slides")]
+  end
+
+  def test_a_talk_runs_from_its_first_scene_to_the_next_scene_of_someone_else
+    assert_equal [400, 3100], Livestream::Cut.span(chapters, "Marco Roth", 5000)
+  end
+
+  def test_a_talk_still_running_ends_with_the_recording
+    assert_equal [3700, 5000], Livestream::Cut.span(chapters, "Alex Adam", 5000)
+  end
+
+  def test_a_talk_never_shown
+    assert_equal [nil, nil], Livestream::Cut.span(chapters, "Andrew Culver", 5000)
   end
 
   def test_timestamps_round_trip

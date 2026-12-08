@@ -4,7 +4,9 @@ module Livestream
   # Finds the camera, the slides capture device, the microphone and the best
   # H.264 encoder on this machine.
   module Devices
-    Video = Data.define(:path, :name)
+    Video = Data.define(:path, :name) do
+      def readable? = File.readable?(File.realpath(path)) rescue false
+    end
     Audio = Data.define(:name, :description)
 
     module_function
@@ -40,6 +42,21 @@ module Livestream
       [cam, slide]
     end
 
+    # A virtual camera re-exposing a device this user can't open (such as
+    # v4l2-relayd's copy of a Cam Link), by its name.
+    def loopback_for(device)
+      short = device.name.split(": ").first
+      real = Dir.glob("/dev/v4l/by-id/*").map { File.realpath(_1) rescue nil }
+      Dir.glob("/sys/class/video4linux/video*").sort_by { _1[/\d+\z/].to_i }.each do |sys|
+        node = "/dev/#{File.basename(sys)}"
+        next if real.include?(node) || !File.readable?(node)
+        next unless (File.read(File.join(sys, "name")).strip rescue "") == short
+
+        return Video.new(path: node, name: "#{short} (virtual camera)")
+      end
+      nil
+    end
+
     def audio_sources
       out, status = Open3.capture2e("pactl", "list", "short", "sources")
       return [] unless status.success?
@@ -56,15 +73,18 @@ module Livestream
     end
 
     # Returns [microphone source name, whether it is the camera's own audio].
+    # auto prefers the camera's audio (a wireless mic into the camera arrives
+    # in sync with the picture), then a USB audio interface, then the default.
     def microphone(sources, preference: "auto", camera_match: "Cam Link")
       return [preference, preference.match?(/#{camera_match.gsub(" ", "_")}/i)] unless preference == "auto"
 
       camera_audio = sources.find { _1.name.match?(/#{camera_match.gsub(" ", "_")}/i) }
+      return [camera_audio.name, true] if camera_audio
+
       interface = sources.find do |source|
-        source.name.start_with?("alsa_input.usb-") && source != camera_audio && !source.name.match?(/webcam|camera|capture/i)
+        source.name.start_with?("alsa_input.usb-") && !source.name.match?(/webcam|camera|capture/i)
       end
       return [interface.name, false] if interface
-      return [camera_audio.name, true] if camera_audio
 
       ["default", false]
     end

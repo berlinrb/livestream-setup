@@ -97,7 +97,7 @@ html, body {
   justify-self: end;
 }
 
-.card .halo img { height: 680px; transform: translateY(-28px); }
+.card .halo img { height: 640px; transform: translateY(-20%); }
 
 .card h1 { font-size: 128px; margin: 34px 0 26px; }
 .card h2 { font-size: 54px; font-weight: 600; letter-spacing: -0.01em; }
@@ -108,26 +108,6 @@ html, body {
 .card li { font-size: 34px; font-weight: 600; line-height: 1.2; }
 .card li b { color: var(--ruby); font-weight: 700; }
 .card .small { font-size: 30px; font-weight: 600; color: var(--muted); margin-top: 22px; }
-
-/* The talk strip under "Slides + camera". */
-.strip {
-  position: absolute;
-  left: 40px;
-  right: 40px;
-  top: 878px;
-  height: 162px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 48px;
-}
-
-.strip .text { min-width: 0; }
-.strip .kicker { font-size: 22px; color: var(--muted); }
-.strip .title { font-size: 46px; margin: 10px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.strip .title.long { font-size: 34px; }
-.strip .speaker { font-size: 30px; }
-.strip img { height: 92px; flex: none; }
 
 /* The lower third over "Camera". */
 .third {
@@ -150,9 +130,21 @@ html, body {
 .third .logo { display: grid; place-items: center; padding: 0 34px 0 6px; }
 .third .logo img { height: 92px; }
 
-/* "Slides + camera" behind the slides and the camera. */
-.stage { width: 100%; height: 100%; background: var(--cream); position: relative; }
-.stage .box { position: absolute; background: var(--night); border-radius: 6px; }
+/* The speaker's circle over the slides: a ring and their name. */
+.ring { position: absolute; border-radius: 50%; border: 7px solid var(--paper); box-shadow: 0 0 0 4px var(--ruby), 0 14px 34px rgba(0, 0, 0, 0.35); }
+.tag {
+  position: absolute;
+  background: rgba(251, 250, 247, 0.96);
+  border-left: 8px solid var(--ruby);
+  border-radius: 12px;
+  padding: 12px 22px 13px 18px;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.25);
+  white-space: nowrap;
+}
+.tag .speaker { font-size: 38px; font-weight: 800; color: var(--ink); }
+.tag .title { font-size: 25px; font-weight: 600; color: var(--ruby); max-width: 760px; overflow: hidden; text-overflow: ellipsis; }
+
+.mask { position: absolute; left: 420px; top: 0; width: 1080px; height: 1080px; border-radius: 50%; background: white; }
 
 /* YouTube thumbnails, 1280x720. */
 .thumb {
@@ -197,4 +189,4 @@ html, body {
 .stream .rule { width: 420px; margin: 30px 0 24px; }
 .stream p { font-size: 30px; font-weight: 800; }
 .stream .halo { width: 440px; height: 440px; border-radius: 50%; background: var(--blush); display: grid; place-items: center; }
-.stream .halo img { height: 490px; transform: translateY(-22px); }
+.stream .halo img { height: 460px; transform: translateY(-20%); }

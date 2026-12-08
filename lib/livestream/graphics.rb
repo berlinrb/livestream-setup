@@ -18,18 +18,17 @@ module Livestream
 
     # Every file, by name: [template, width, height, locals].
     def plan
-      talks = @meetup.talks
       files = {
         "starting.png" => ["starting", 1920, 1080, {}],
         "ending.png" => ["ending", 1920, 1080, {}],
-        "background.png" => ["background", 1920, 1080, { slides: OBS::SLIDES_BOX, camera: OBS::CAMERA_BOX }],
-        "thumbnail-stream.png" => ["stream", 1280, 720, { stream_time: stream_time }]
+        "mask.png" => ["mask", 1920, 1080, {}],
+        "thumbnail-stream.png" => ["stream", 1280, 720, { stream_time: }]
       }
-      [nil, *talks].each_with_index do |talk, index|
-        files["strip-#{index}.png"] = ["strip", 1920, 1080, { talk: }]
-        files["lower-third-#{index}.png"] = ["lower_third", 1920, 1080, { talk: }]
-        files["break-#{index}.png"] = ["break", 1920, 1080, { next_talk: talks[index] }]
-        files["thumbnail-#{index}-#{talk.slug}.png"] = ["thumbnail", 1280, 720, { talk: }] if talk
+      @meetup.talks.each do |talk|
+        files["lower-third-#{talk.number}.png"] = ["lower_third", 1920, 1080, { talk: }]
+        files["circle-#{talk.number}.png"] = ["circle", 1920, 1080, { talk:, size: OBS::CIRCLE, at: OBS::CIRCLE_AT }]
+        files["break-#{talk.number}.png"] = ["break", 1920, 1080, { next_talk: talk }]
+        files["thumbnail-#{talk.number}-#{talk.slug}.png"] = ["thumbnail", 1280, 720, { talk: }]
       end
       files
     end

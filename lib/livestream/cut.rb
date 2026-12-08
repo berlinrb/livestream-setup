@@ -5,17 +5,21 @@ require "yaml"
 module Livestream
   # Cuts one video per talk out of the evening's recording.
   #
-  # The operator presses F9 in OBS when each talk starts and when it ends, so
-  # the recording's chapter markers come in pairs. plan turns them into a
-  # cuts file to check and correct; export cuts it.
+  # obs/berlinrb.lua adds a chapter named after the scene at every scene
+  # change, so a talk runs from the first of its speaker's scenes ("Marco
+  # Roth: intro", "Marco Roth: slides") to the next scene that isn't one of
+  # theirs. plan writes those times into a cuts file to check; export cuts.
   module Cut
+    Chapter = Data.define(:time, :title)
+
     module_function
 
     def chapters(recording)
       out, status = Open3.capture2("ffprobe", "-v", "error", "-print_format", "json", "-show_chapters", recording)
       raise "ffprobe could not read #{recording}" unless status.success?
 
-      JSON.parse(out)["chapters"].map { _1["start_time"].to_f }.reject(&:zero?).sort
+      JSON.parse(out)["chapters"].map { Chapter.new(time: _1["start_time"].to_f, title: _1.dig("tags", "title").to_s) }
+                                 .sort_by(&:time)
     end
 
     def duration(recording)
@@ -23,20 +27,24 @@ module Livestream
       out.to_f
     end
 
-    # Pairs markers into talks: [start, end] for each, in order. A missing
-    # end is left nil to fill in by hand.
-    def pair(markers, count)
-      Array.new(count) { |index| [markers[index * 2], markers[index * 2 + 1]] }
+    # [start, end] of a speaker's talk: from their first scene to the next
+    # scene that isn't theirs, or the end of the recording.
+    def span(chapters, speaker, duration)
+      own = ->(chapter) { chapter.title.start_with?("#{speaker}:") }
+      first = chapters.index(&own) or return [nil, nil]
+      after = chapters[first + 1..].find { !own.(_1) }
+      [chapters[first].time, after ? after.time : duration]
     end
 
     def plan(meetup, recording)
-      markers = chapters(recording)
-      pairs = pair(markers, meetup.talks.size)
+      marks = chapters(recording)
+      length = duration(recording)
       {
         "meetup" => meetup.number,
         "recording" => File.expand_path(recording),
-        "markers" => markers.map { timestamp(_1) },
-        "talks" => meetup.talks.zip(pairs).map do |talk, (from, to)|
+        "scenes" => marks.map { "#{timestamp(_1.time)} #{_1.title}" },
+        "talks" => meetup.talks.map do |talk|
+          from, to = span(marks, talk.speaker, length)
           { "talk" => talk.number, "speaker" => talk.speaker, "title" => talk.title,
             "start" => from && timestamp(from), "end" => to && timestamp(to) }
         end

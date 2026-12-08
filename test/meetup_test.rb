@@ -25,6 +25,20 @@ class MeetupTest < Minitest::Test
     assert_equal "Marco Roth", match[:speaker]
   end
 
+  def test_running_order_by_first_names
+    meetup = Livestream::Meetup.load(meetups, number: 4, order: %w[Marco Alex Andrew])
+    assert_equal ["Marco Roth", "Alex Adam", "Andrew Culver"], meetup.talks.map(&:speaker)
+    assert_equal [1, 2, 3], meetup.talks.map(&:number)
+  end
+
+  def test_running_order_names_only_some
+    assert_equal ["Marco Roth", "Andrew Culver", "Alex Adam"], Livestream::Meetup.load(meetups, number: 4, order: ["marco"]).talks.map(&:speaker)
+  end
+
+  def test_running_order_with_an_unknown_name
+    assert_raises(ArgumentError) { Livestream::Meetup.load(meetups, number: 4, order: ["Nobody"]) }
+  end
+
   def test_talk_details
     meetup = Livestream::Meetup.load(meetups, number: 4)
     assert meetup.talk(1).lightning?

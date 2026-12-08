@@ -1,12 +1,12 @@
 #!/usr/bin/env ruby
 # Cuts the evening's recording into one video per talk, ready for YouTube.
 #
-#   bin/cut plan [RECORDING]   writes RECORDING.cuts.yml from the F9 markers
+#   bin/cut plan [RECORDING]   writes RECORDING.cuts.yml from the scene changes
 #   bin/cut export [CUTS]      cuts every talk with a start and an end
 #
-# Check the cuts file between the two: fix a time, or fill in one that a
-# missed F9 left empty (HH:MM:SS, find it by scrubbing the recording in mpv
-# or omacut). Each talk becomes NN-speaker.mp4 beside the recording, with
+# Check the cuts file between the two: trim a talk's start or end, or fill in
+# a time that's missing (HH:MM:SS, find it by scrubbing the recording in mpv
+# or omacut). The file lists every scene change to help. Each talk becomes NN-speaker.mp4 beside the recording, with
 # NN-speaker.txt (YouTube title and description) and its thumbnail.
 require "fileutils"
 require "optparse"
@@ -38,20 +38,17 @@ case command
 when "plan"
   recording = ARGV.first || latest.()
   number = options[:meetup] || recording[/berlinrb-(\d+)/, 1]&.to_i
-  meetup = Meetup.load(options[:meetups] || config["meetups"], number:)
+  meetup = Config.meetup(options[:meetups] || config["meetups"], number:)
   plan = Cut.plan(meetup, recording)
   cuts = recording.sub(/\.[^.]+\z/, ".cuts.yml")
   File.write(cuts, plan.to_yaml)
-  puts "#{meetup.name}: #{plan["markers"].size} chapter markers in #{File.basename(recording)}"
+  puts "#{meetup.name}: #{plan["scenes"].size} scene changes in #{File.basename(recording)}"
   plan["talks"].each { puts "  #{_1["talk"]}. #{_1["speaker"]}: #{_1["start"] || "?"} → #{_1["end"] || "?"}" }
   puts "\nCheck #{cuts}, then run: bin/cut export #{cuts.include?(" ") ? "\"#{cuts}\"" : cuts}"
-  if plan["markers"].size != meetup.talks.size * 2
-    puts "Expected #{meetup.talks.size * 2} markers (a start and an end per talk): fill in what's missing."
-  end
 when "export"
   cuts = ARGV.first || latest.().sub(/\.[^.]+\z/, ".cuts.yml")
   plan = YAML.safe_load_file(cuts)
-  meetup = Meetup.load(options[:meetups] || config["meetups"], number: options[:meetup] || plan["meetup"])
+  meetup = Config.meetup(options[:meetups] || config["meetups"], number: options[:meetup] || plan["meetup"])
   recording = plan["recording"]
   encoder = options[:copy] ? nil : Cut.encoder
   puts "Encoding with #{encoder || "x264"}" unless options[:copy]
