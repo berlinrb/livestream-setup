@@ -1,0 +1,21 @@
+#!/usr/bin/env ruby
+# Renders the stream graphics and YouTube thumbnails for a meetup into
+# out/<meetup>/. bin/setup runs it too.
+#
+#   bin/graphics [--meetup N] [--meetups PATH_OR_URL] [--only REGEX]
+require "optparse"
+require_relative "../lib/livestream"
+
+options = {}
+OptionParser.new do |o|
+  o.banner = "Usage: bin/graphics [options]"
+  o.on("--meetup N", Integer, "Meetup number (default: the next one)") { options[:meetup] = _1 }
+  o.on("--meetups SOURCE", "meetups.yml path or URL") { options[:meetups] = _1 }
+  o.on("--only REGEX", "Only files matching") { options[:only] = Regexp.new(_1) }
+end.parse!
+
+config = Livestream::Config.load
+meetup = Livestream::Meetup.load(options[:meetups] || config["meetups"], number: options[:meetup])
+dir = Livestream::Config.out_dir(meetup)
+files = Livestream::Graphics.new(meetup, dir).render(only: options[:only])
+puts "#{meetup.name}: rendered #{files.size} files into #{dir}"

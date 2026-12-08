@@ -1,0 +1,85 @@
+#!/usr/bin/env ruby
+# Cuts the evening's recording into one video per talk, ready for YouTube.
+#
+#   bin/cut plan [RECORDING]   writes RECORDING.cuts.yml from the F9 markers
+#   bin/cut export [CUTS]      cuts every talk with a start and an end
+#
+# Check the cuts file between the two: fix a time, or fill in one that a
+# missed F9 left empty (HH:MM:SS, find it by scrubbing the recording in mpv
+# or omacut). Each talk becomes NN-speaker.mp4 beside the recording, with
+# NN-speaker.txt (YouTube title and description) and its thumbnail.
+require "fileutils"
+require "optparse"
+require "yaml"
+require_relative "../lib/livestream"
+require_relative "../lib/livestream/cut"
+
+include Livestream
+
+options = {}
+parser = OptionParser.new do |o|
+  o.banner = "Usage: bin/cut plan [RECORDING] | bin/cut export [CUTS] [options]"
+  o.on("--meetups SOURCE", "meetups.yml path or URL") { options[:meetups] = _1 }
+  o.on("--meetup N", Integer, "Meetup number (default: the one in the cuts file, or the latest)") { options[:meetup] = _1 }
+  o.on("--copy", "Cut without re-encoding: instant, but up to 2 s off and no fades") { options[:copy] = true }
+  o.on("--only N", Integer, "Export only talk N") { options[:only] = _1 }
+end
+parser.parse!
+command = ARGV.shift
+config = Config.load
+
+latest = lambda do
+  dir = File.expand_path(config["recordings"])
+  Dir.glob(File.join(dir, "*.{mp4,mkv,mov}")).reject { _1.match?(/\/\d\d-[^\/]+\.mp4\z/) }.max_by { File.mtime(_1) } ||
+    abort("No recording in #{dir}; pass its path.")
+end
+
+case command
+when "plan"
+  recording = ARGV.first || latest.()
+  number = options[:meetup] || recording[/berlinrb-(\d+)/, 1]&.to_i
+  meetup = Meetup.load(options[:meetups] || config["meetups"], number:)
+  plan = Cut.plan(meetup, recording)
+  cuts = recording.sub(/\.[^.]+\z/, ".cuts.yml")
+  File.write(cuts, plan.to_yaml)
+  puts "#{meetup.name}: #{plan["markers"].size} chapter markers in #{File.basename(recording)}"
+  plan["talks"].each { puts "  #{_1["talk"]}. #{_1["speaker"]}: #{_1["start"] || "?"} → #{_1["end"] || "?"}" }
+  puts "\nCheck #{cuts}, then run: bin/cut export #{cuts.include?(" ") ? "\"#{cuts}\"" : cuts}"
+  if plan["markers"].size != meetup.talks.size * 2
+    puts "Expected #{meetup.talks.size * 2} markers (a start and an end per talk): fill in what's missing."
+  end
+when "export"
+  cuts = ARGV.first || latest.().sub(/\.[^.]+\z/, ".cuts.yml")
+  plan = YAML.safe_load_file(cuts)
+  meetup = Meetup.load(options[:meetups] || config["meetups"], number: options[:meetup] || plan["meetup"])
+  recording = plan["recording"]
+  encoder = options[:copy] ? nil : Cut.encoder
+  puts "Encoding with #{encoder || "x264"}" unless options[:copy]
+  out = File.dirname(recording)
+  graphics = Config.out_dir(meetup)
+  plan["talks"].each do |entry|
+    talk = meetup.talk(entry["talk"])
+    next if options[:only] && options[:only] != talk.number
+    unless entry["start"] && entry["end"]
+      puts "Skipping talk #{talk.number} (#{talk.speaker}): no #{entry["start"] ? "end" : "start"} time"
+      next
+    end
+
+    from, to = Cut.seconds(entry["start"]), Cut.seconds(entry["end"])
+    abort "Talk #{talk.number}: the end comes before the start" unless to > from
+    base = File.join(out, format("%02d-%s", talk.number, talk.slug))
+    puts "\n#{talk.number}. #{talk.speaker} (#{Cut.timestamp(to - from)[0, 8]})"
+    system(*Cut.ffmpeg_args(recording, from, to, "#{base}.mp4", encoder:, copy: options[:copy]),
+           %i[out err] => File::NULL) or abort "ffmpeg failed on talk #{talk.number}; run it again without hiding output: #{Cut.ffmpeg_args(recording, from, to, "#{base}.mp4", encoder:, copy: options[:copy]).join(" ")}"
+    File.write("#{base}.txt", "#{talk.youtube_title}\n\n#{Cut.description(meetup, talk)}\n")
+    thumbnail = Dir.glob(File.join(graphics, "thumbnail-#{talk.number}-*.png")).first
+    FileUtils.cp(thumbnail, "#{base}.png") if thumbnail
+    puts "  #{base}.mp4"
+    puts "  Title: #{talk.youtube_title}"
+  end
+  puts "\nUpload each video with its .txt (first line is the title) and .png (the thumbnail)."
+  puts "Keep the titles as they are: berlinrb.org's sync finds the talk by them."
+else
+  puts parser.help
+  exit(command.nil? ? 0 : 1)
+end

@@ -1,0 +1,163 @@
+#!/usr/bin/env ruby
+# Sets up OBS for a Berlin.rb livestream on this machine: finds the camera,
+# the slides input and the microphone, picks the fastest encoder, renders the
+# graphics for the meetup and writes the "Berlin.rb" OBS profile and scene
+# collection. Safe to run again; it keeps a copy of what it replaces.
+#
+#   bin/setup [--meetup N] [--slides auto|ninja|DEVICE] [--swap] ...
+require "io/console"
+require "json"
+require "optparse"
+require "shellwords"
+require_relative "../lib/livestream"
+
+include Livestream
+
+config = Config.load
+options = {}
+OptionParser.new do |o|
+  o.banner = "Usage: bin/setup [options]"
+  o.on("--meetup N", Integer, "Meetup number (default: the next one)") { options[:meetup] = _1 }
+  o.on("--meetups SOURCE", "meetups.yml path or URL (default: berlinrb.org on GitHub)") { options["meetups"] = _1 }
+  o.on("--camera DEVICE", "Camera device, or auto") { options["camera"] = _1 }
+  o.on("--slides SOURCE", "auto, ninja (screen share) or a capture device") { options["slides"] = _1 }
+  o.on("--swap", "Swap the camera and the slides capture devices") { options[:swap] = true }
+  o.on("--mic SOURCE", "Microphone (pactl list short sources), or auto") { options["mic"] = _1 }
+  o.on("--mic-delay MS", Integer, "Delay the microphone to match the camera") { options["mic_delay_ms"] = _1 }
+  o.on("--stream-key-ref REF", "1Password reference for the YouTube stream key") { options["stream_key"] = _1 }
+  o.on("--no-graphics", "Keep the graphics already rendered") { options[:no_graphics] = true }
+  o.on("--force", "Write the OBS configuration even while OBS is running") { options[:force] = true }
+end.parse!
+config.merge!(options.select { |key, _| key.is_a?(String) })
+
+def step(text) = puts("\n\e[1m#{text}\e[0m")
+def ok(text) = puts("  \e[32m✓\e[0m #{text}")
+def warn_line(text) = puts("  \e[33m!\e[0m #{text}")
+
+missing = { "obs" => "obs-studio", "ffmpeg" => "ffmpeg", "v4l2-ctl" => "v4l-utils", "pactl" => "libpulse" }
+          .reject { |command, _| system("command -v #{command} >/dev/null 2>&1") }
+missing["chromium"] = "chromium" unless Graphics.browser
+abort "Install these first: #{missing.values.join(" ")} (on Arch: sudo pacman -S #{missing.values.join(" ")})" if missing.any?
+
+if system("pgrep -x obs >/dev/null") && !options[:force]
+  abort "OBS is running. Quit it first: OBS writes its own configuration on exit, over this one."
+end
+
+meetup = Meetup.load(config["meetups"], number: options[:meetup])
+out = Config.out_dir(meetup)
+FileUtils.mkdir_p(out)
+step "#{meetup.name}, #{meetup.date_label}#{", #{meetup.venue}" if meetup.venue}"
+meetup.talks.each { puts "  #{_1.number}. #{_1.speaker}: #{_1.title}" }
+
+step "Video"
+devices = Devices.video
+camera, slides = Devices.assign(devices, camera: config["camera"], slides: config["slides"].to_s,
+                                         camera_match: config["camera_match"], swap: options[:swap])
+camera ? ok("Camera: #{camera.name} (#{camera.path})") : warn_line("No camera found. Plug in the Cam Link and run setup again.")
+if slides
+  ok "Slides: #{slides.name} over HDMI (#{slides.path})"
+  ok "Screen sharing stays available as a backup in the \"#{OBS::SLIDES_INPUT}\" scene"
+else
+  ok "Slides: screen sharing with VDO.Ninja (no second capture device)"
+end
+if camera && slides && camera.name == slides.name
+  warn_line "Both capture devices look alike. If the camera shows up as the slides, run setup again with --swap."
+end
+
+step "Audio"
+sources = Devices.audio_sources
+mic, mic_is_camera = Devices.microphone(sources, preference: config["mic"], camera_match: config["camera_match"])
+camera_audio = Devices.camera_audio(sources, camera_match: config["camera_match"])
+describe = ->(name) { sources.find { _1.name == name }&.description || name }
+ok "Mic: #{describe.(mic)}"
+if mic_is_camera
+  ok "That's the camera's own audio, already in sync with the picture"
+else
+  ok "Delayed by #{config["mic_delay_ms"]} ms to match the camera (--mic-delay to change)"
+  ok "Camera audio added muted, as a backup" if camera_audio
+end
+warn_line "No external microphone found: using the default input." if mic == "default"
+
+step "Encoder"
+encoder, stream_settings = Devices.encoder(bitrate: config["stream_bitrate"])
+_, record_settings = Devices.encoder(bitrate: config["record_bitrate"]) unless encoder == "obs_x264"
+record_settings ||= stream_settings
+ok "#{encoder}: stream at #{config["stream_bitrate"]} kbps, record at #{record_settings["bitrate"]} kbps"
+warn_line "No hardware encoder works here, so x264 encodes on the CPU." if encoder == "obs_x264"
+
+step "Stream key"
+key = ENV["STREAM_KEY"]
+if key.to_s.empty? && !config["stream_key"].to_s.empty?
+  reader = system("command -v op-cache >/dev/null 2>&1") ? "op-cache" : "op"
+  key = `#{reader} read #{Shellwords.escape(config["stream_key"])} 2>/dev/null`.strip
+  key.empty? ? warn_line("Could not read #{config["stream_key"]} with #{reader}") : ok("Read from 1Password (#{key.length} characters)")
+end
+service = File.join(OBS.config_dir, "basic", "profiles", OBS::NAME, "service.json")
+existing = File.exist?(service) && !JSON.parse(File.read(service)).dig("settings", "key").to_s.empty?
+if key.to_s.empty? && existing
+  ok "Keeping the stream key already in OBS"
+  key = nil
+elsif key.to_s.empty? && $stdin.tty?
+  print "  YouTube stream key (YouTube Studio > Go live > Stream; Enter to skip): "
+  key = $stdin.noecho(&:gets).to_s.strip
+  puts
+  key.empty? ? warn_line("No key: paste it in OBS under Settings > Stream before going live.") : ok("Got it (#{key.length} characters)")
+elsif key.to_s.empty?
+  warn_line "No key: paste it in OBS under Settings > Stream before going live."
+end
+
+step "Graphics"
+if options[:no_graphics] && File.exist?(File.join(out, "starting.png"))
+  ok "Keeping #{out}"
+else
+  files = Graphics.new(meetup, out).render
+  ok "Rendered #{files.size} files into #{out}"
+end
+current = Config.current_dir
+FileUtils.mkdir_p(current)
+File.write(File.join(current, "meetup"), meetup.number.to_s)
+system(File.join(__dir__, "talk"), "0", out: File::NULL) or abort "bin/talk 0 failed"
+ok "Overlays set to the welcome (bin/talk N switches to talk N)"
+
+step "Screen sharing"
+ninja = Ninja.stream_id(File.join(out, "ninja-id"), meetup)
+File.write(File.join(out, "speaker-link.txt"), "#{Ninja.speaker_url(ninja)}\n")
+ok "Speakers open: #{Ninja.speaker_url(ninja)}"
+ok "(also in #{File.join(out, "speaker-link.txt")})"
+
+step "OBS"
+recordings = File.expand_path(config["recordings"])
+obs = OBS.new(camera:, slides_device: slides, ninja_url: Ninja.obs_url(ninja), mic:,
+              mic_delay_ms: mic_is_camera ? 0 : config["mic_delay_ms"], camera_audio:, graphics: out, current:)
+obs.write(dir: OBS.config_dir, encoder:, encoder_settings: stream_settings, record_settings:,
+          stream_key: key.to_s.empty? ? nil : key, recordings:, fps: config["fps"],
+          filename: "berlinrb-#{meetup.number} %CCYY-%MM-%DD %hh-%mm-%ss")
+ok "Profile and scene collection \"#{OBS::NAME}\" in #{OBS.config_dir}"
+ok "Recordings go to #{recordings} (Hybrid MP4, with chapter markers)"
+
+# Record whenever streaming, and keep recording if the stream drops.
+user_ini = File.join(OBS.config_dir, "user.ini")
+if File.exist?(user_ini)
+  ini = File.read(user_ini)
+  { "RecordWhenStreaming" => "true", "KeepRecordingWhenStreamStops" => "true" }.each do |name, value|
+    if ini.match?(/^#{name}=/)
+      ini.sub!(/^#{name}=.*$/, "#{name}=#{value}")
+    elsif ini.match?(/^\[BasicWindow\]$/)
+      ini.sub!(/^\[BasicWindow\]$/, "[BasicWindow]\n#{name}=#{value}")
+    else
+      ini << "\n[BasicWindow]\n#{name}=#{value}\n"
+    end
+  end
+  File.write(user_ini, ini)
+  ok "Starting the stream also starts the recording"
+else
+  warn_line "Open OBS once, then run setup again, so it can turn on recording while streaming."
+end
+
+puts <<~NEXT
+
+  \e[1mReady.\e[0m Start OBS with bin/start.
+    F1 Starting soon   F2 Camera   F3 Slides + camera   F4 Slides   F5 Break   F6 Ending
+    F9 marks a chapter in the recording: press it when each talk starts and ends.
+    bin/talk N switches the speaker overlays to talk N (0 is the welcome).
+NEXT

@@ -1,0 +1,13 @@
+<div class="third">
+  <div class="bar"></div>
+  <div class="text">
+    <% if talk %>
+      <p class="speaker"><%= h talk.speaker %></p>
+      <p class="title"><%= h talk.title %></p>
+    <% else %>
+      <p class="speaker">Berlin.rb #<%= h meetup.number %></p>
+      <p class="title"><%= h meetup.date.strftime("%-d %B %Y") %><% if meetup.venue %> · <%= h meetup.venue %><% end %></p>
+    <% end %>
+  </div>
+  <div class="logo"><img src="<%= asset "logo.svg" %>" alt=""></div>
+</div>

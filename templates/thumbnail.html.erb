@@ -1,0 +1,12 @@
+<div class="thumb">
+  <div class="left">
+    <p class="kicker"><%= h talk.lightning? ? "Lightning talk" : format("Talk %02d", talk.number) %></p>
+    <p class="title<%= " long" if talk.title.length > 48 %>"><%= h talk.title %></p>
+    <p class="speaker"><%= h talk.speaker %></p>
+    <div class="foot">
+      <div class="rule"></div>
+      <p class="meta">Berlin.rb #<%= h meetup.number %> / <%= h meetup.date.strftime("%-d %b %Y") %></p>
+    </div>
+  </div>
+  <div class="right"><div class="logo-box"><img src="<%= asset "logo.svg" %>" alt=""></div></div>
+</div>

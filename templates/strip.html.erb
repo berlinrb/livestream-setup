@@ -1,0 +1,14 @@
+<div class="strip">
+  <div class="text">
+    <% if talk %>
+      <p class="kicker">Berlin.rb #<%= h meetup.number %> / <%= h talk.lightning? ? "Lightning talk" : "Talk #{talk.number}" %></p>
+      <p class="title<%= " long" if talk.title.length > 60 %>"><%= h talk.title %></p>
+      <p class="speaker"><%= h talk.speaker %></p>
+    <% else %>
+      <p class="kicker"><%= h meetup.date.strftime("%-d %B %Y") %><% if meetup.venue %> / <%= h meetup.venue %><% end %></p>
+      <p class="title">Berlin.rb #<%= h meetup.number %></p>
+      <p class="speaker">Ruby meetup, live from Berlin</p>
+    <% end %>
+  </div>
+  <img src="<%= asset "logo.svg" %>" alt="">
+</div>

@@ -1,0 +1,14 @@
+<div class="card">
+  <div>
+    <span class="live">Starting soon</span>
+    <h1 class="wordmark">Berlin<span>.rb</span> #<%= h meetup.number %></h1>
+    <p class="when"><%= h meetup.date.strftime("%-d %B %Y") %><% if meetup.venue %> · <%= h meetup.venue %><% end %></p>
+    <div class="rule"></div>
+    <ul>
+      <% meetup.talks.each do |talk| %>
+        <li><b><%= h talk.speaker %></b>: <%= h talk.short_title %></li>
+      <% end %>
+    </ul>
+  </div>
+  <div class="halo"><img src="<%= asset "mark.svg" %>" alt=""></div>
+</div>

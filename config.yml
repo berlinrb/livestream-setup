@@ -1,0 +1,34 @@
+# Defaults for bin/setup. Override any of them for one machine in
+# config.local.yml (not committed), or with bin/setup's options.
+
+# Where the meetups and talks come from.
+meetups: https://raw.githubusercontent.com/berlinrb/berlinrb.org/main/data/meetups.yml
+
+# The YouTube stream key, as a 1Password reference read with op-cache (or op),
+# e.g. "op://Berlin.rb/YouTube/stream key". Leave it empty and bin/setup asks
+# for the key instead (YouTube Studio > Go live > Stream > Stream key).
+stream_key: ""
+
+# Video devices: "auto", or a path such as /dev/v4l/by-id/usb-...-video-index0.
+# The camera is the first capture device whose name matches camera_match.
+camera: auto
+camera_match: "Cam Link"
+# The slides: "auto" uses a second capture device when there is one and
+# VDO.Ninja screen sharing otherwise; "ninja" always uses screen sharing.
+slides: auto
+
+# The microphone: "auto", or a PulseAudio/PipeWire source name
+# (pactl list short sources). auto prefers a USB audio interface, then the
+# camera's own audio through the capture device, then the default source.
+mic: auto
+# How long the camera picture lags behind a separate microphone, in
+# milliseconds. 95 was measured with an a6400 at 4K25 through a Cam Link 4K.
+mic_delay_ms: 95
+
+# Video and bitrates (kbps).
+fps: 30
+stream_bitrate: 6000
+record_bitrate: 12000
+
+# Where recordings go.
+recordings: ~/Videos/Berlin.rb

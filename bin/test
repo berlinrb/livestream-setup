@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Runs the tests.
+cd "$(dirname "$0")/.."
+status=0
+for test in test/*_test.rb; do ruby -Ilib "$test" || status=1; done
+exit $status

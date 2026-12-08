@@ -1,0 +1,22 @@
+- number: 3
+  date: '2026-11-10'
+  starts_at: '18:30'
+  talks:
+  - speaker: Andrzej Krzywda
+    title: Rails architecture in the age of AI
+    format: Talk (40 min)
+- number: 4
+  date: '2026-12-08'
+  starts_at: '18:30'
+  venue: 1KOMMA5° Showroom Berlin
+  talks:
+  - speaker: Andrew Culver
+    title: Engineering Community
+    format: Lightning (5 min)
+  - speaker: Alex Adam
+    format: Talk (40 min)
+    title: Who Builds the Traffic Lights? What the automobile teaches us about AI
+    abstract: In 1900 cities ran on horses.
+  - speaker: Marco Roth
+    format: Talk (40 min)
+    title: Reactive Rails Views, No Rewrite Required

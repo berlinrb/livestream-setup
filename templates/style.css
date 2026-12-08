@@ -1,0 +1,200 @@
+@font-face {
+  font-family: "Montserrat";
+  font-style: normal;
+  font-weight: 100 900;
+  src: url("../assets/montserrat-latin.woff2") format("woff2");
+}
+
+:root {
+  --ink: #171717;
+  --muted: #69665f;
+  --paper: #fbfaf7;
+  --cream: #f5efe8;
+  --ruby: #c7162b;
+  --ruby-deep: #a91224;
+  --blush: #ecd6d0;
+  --gold: #f2c94c;
+  --night: #141311;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: var(--w);
+  height: var(--h);
+  overflow: hidden;
+  font-family: "Montserrat", sans-serif;
+  color: var(--ink);
+  background: transparent;
+  -webkit-font-smoothing: antialiased;
+}
+
+.kicker {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+}
+
+.kicker::before {
+  content: "";
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: var(--gold);
+  flex: none;
+}
+
+.live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45em;
+  background: var(--ruby);
+  color: white;
+  font-weight: 800;
+  border-radius: 999px;
+  padding: 0.18em 0.8em 0.18em 0.6em;
+}
+
+.live::before {
+  content: "";
+  width: 0.55em;
+  height: 0.55em;
+  border-radius: 50%;
+  background: white;
+}
+
+.wordmark { font-weight: 800; letter-spacing: -0.035em; line-height: 1; }
+.wordmark span { color: var(--ruby); }
+
+.rule { height: 4px; background: var(--ruby); border: 0; }
+
+.title { font-weight: 800; letter-spacing: -0.02em; line-height: 1.12; text-wrap: balance; }
+.speaker { color: var(--ruby); font-weight: 700; }
+.meta { font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+
+/* Full-screen cards: starting soon, break, ending. */
+.card {
+  width: 100%;
+  height: 100%;
+  background: var(--cream);
+  display: grid;
+  grid-template-columns: 1fr 640px;
+  align-items: center;
+  gap: 40px;
+  padding: 0 110px 0 130px;
+}
+
+.card .halo {
+  width: 620px;
+  height: 620px;
+  border-radius: 50%;
+  background: var(--blush);
+  display: grid;
+  place-items: center;
+  justify-self: end;
+}
+
+.card .halo img { height: 680px; transform: translateY(-28px); }
+
+.card h1 { font-size: 128px; margin: 34px 0 26px; }
+.card h2 { font-size: 54px; font-weight: 600; letter-spacing: -0.01em; }
+.card .rule { width: 520px; margin: 40px 0 34px; }
+.card .live { font-size: 46px; }
+.card p.when { font-size: 38px; font-weight: 800; }
+.card ul { list-style: none; display: grid; gap: 18px; margin-top: 8px; }
+.card li { font-size: 34px; font-weight: 600; line-height: 1.2; }
+.card li b { color: var(--ruby); font-weight: 700; }
+.card .small { font-size: 30px; font-weight: 600; color: var(--muted); margin-top: 22px; }
+
+/* The talk strip under "Slides + camera". */
+.strip {
+  position: absolute;
+  left: 40px;
+  right: 40px;
+  top: 878px;
+  height: 162px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 48px;
+}
+
+.strip .text { min-width: 0; }
+.strip .kicker { font-size: 22px; color: var(--muted); }
+.strip .title { font-size: 46px; margin: 10px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip .title.long { font-size: 34px; }
+.strip .speaker { font-size: 30px; }
+.strip img { height: 92px; flex: none; }
+
+/* The lower third over "Camera". */
+.third {
+  position: absolute;
+  left: 72px;
+  bottom: 72px;
+  max-width: 1300px;
+  display: flex;
+  align-items: stretch;
+  background: rgba(251, 250, 247, 0.96);
+  border-radius: 18px;
+  overflow: hidden;
+  box-shadow: 0 18px 40px rgba(0, 0, 0, 0.28);
+}
+
+.third .bar { width: 14px; background: var(--ruby); flex: none; }
+.third .text { padding: 26px 40px 28px 34px; min-width: 0; }
+.third .speaker { font-size: 44px; font-weight: 800; color: var(--ink); letter-spacing: -0.01em; }
+.third .title { font-size: 30px; font-weight: 600; margin-top: 6px; color: var(--ruby); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.third .logo { display: grid; place-items: center; padding: 0 34px 0 6px; }
+.third .logo img { height: 92px; }
+
+/* "Slides + camera" behind the slides and the camera. */
+.stage { width: 100%; height: 100%; background: var(--cream); position: relative; }
+.stage .box { position: absolute; background: var(--night); border-radius: 6px; }
+
+/* YouTube thumbnails, 1280x720. */
+.thumb {
+  width: 100%;
+  height: 100%;
+  display: grid;
+  grid-template-columns: 1fr 400px;
+}
+
+.thumb .left {
+  background: var(--paper);
+  padding: 60px 64px 56px 64px;
+  display: flex;
+  flex-direction: column;
+}
+
+.thumb .kicker { font-size: 18px; }
+.thumb .title { font-size: 62px; margin: 70px 0 26px; }
+.thumb .title.long { font-size: 50px; }
+.thumb .speaker { font-size: 28px; }
+.thumb .foot { margin-top: auto; }
+.thumb .rule { height: 3px; margin-bottom: 26px; }
+.thumb .meta { font-size: 17px; }
+
+.thumb .right { background: var(--ruby); display: grid; place-items: center; }
+.thumb .logo-box { background: white; padding: 26px 24px 20px; border-bottom: 8px solid var(--gold); }
+.thumb .logo-box img { width: 200px; display: block; }
+
+.stream {
+  width: 100%;
+  height: 100%;
+  background: var(--cream);
+  display: grid;
+  grid-template-columns: 1fr 470px;
+  align-items: center;
+  padding: 0 40px 0 84px;
+}
+
+.stream .live { font-size: 36px; }
+.stream .wordmark { font-size: 100px; margin: 26px 0 18px; }
+.stream h2 { font-size: 40px; font-weight: 600; }
+.stream .rule { width: 420px; margin: 30px 0 24px; }
+.stream p { font-size: 30px; font-weight: 800; }
+.stream .halo { width: 440px; height: 440px; border-radius: 50%; background: var(--blush); display: grid; place-items: center; }
+.stream .halo img { height: 490px; transform: translateY(-22px); }

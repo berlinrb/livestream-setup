@@ -1,0 +1,14 @@
+<div class="card">
+  <div>
+    <span class="live">Short break</span>
+    <h1 class="wordmark">Back in a few minutes</h1>
+    <div class="rule"></div>
+    <% if next_talk %>
+      <h2>Next: <b class="speaker"><%= h next_talk.speaker %></b></h2>
+      <p class="small"><%= h next_talk.title %></p>
+    <% else %>
+      <h2>Berlin<span class="speaker">.rb</span> #<%= h meetup.number %></h2>
+    <% end %>
+  </div>
+  <div class="halo"><img src="<%= asset "mark.svg" %>" alt=""></div>
+</div>

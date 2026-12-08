@@ -1,0 +1,10 @@
+<div class="stream">
+  <div>
+    <span class="live">Live</span>
+    <p class="wordmark">Berlin<span>.rb</span> #<%= h meetup.number %></p>
+    <h2>Ruby Meetup Livestream</h2>
+    <div class="rule"></div>
+    <p><%= h meetup.date.strftime("%-d %B %Y") %>, <%= h stream_time %></p>
+  </div>
+  <div class="halo"><img src="<%= asset "mark.svg" %>" alt=""></div>
+</div>
