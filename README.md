@@ -50,7 +50,8 @@ Every scene change while recording adds a chapter named after the scene;
 ## Before the meetup
 
 1. Quit OBS, `git pull`, plug in the camera's capture device (and the slides
-   capture device, if there is one), and run `bin/setup` (add
+   capture device, if there is one) into a USB 3 port (a Cam Link on a
+   slower port gives no picture), and run `bin/setup` (add
    `--order Marco,Alex,Andrew` when the running order differs from
    berlinrb.org's; it's kept for later runs). It asks for the YouTube stream
    key the first time (YouTube Studio > Go live > Stream > Stream key; it
@@ -62,9 +63,14 @@ Every scene change while recording adds a chapter named after the scene;
    their slides are on. On a Mac, the first share asks for Screen Recording
    permission in System Settings and the browser must restart: do that before
    the talk.
-3. `bin/start`, check every scene and that the Mic meter moves, and set the
-   face in Face cam.
-4. In YouTube Studio, set the stream's title to `Berlin.rb #N Livestream`
+3. `bin/start`, check every scene, and set the face in Face cam.
+4. Set the sound level at the venue, every time: with the mic clipped on the
+   first speaker (or someone standing where they will), talk at a speaking
+   voice and raise the level until the Mic meter peaks around -12 dB. With
+   the wireless mic going into the camera, that level is on the camera
+   (a6400: movie mode, Menu > Camera Settings 2 > Audio Rec Level, with Audio
+   Out Timing on Live) and the receiver's output gain, not in OBS.
+5. In YouTube Studio, set the stream's title to `Berlin.rb #N Livestream`
    (berlinrb.org links it from the meetup page by that title) and upload
    `out/<meetup>/thumbnail-stream.png` as its thumbnail.
 
@@ -115,4 +121,9 @@ OBS script behind Page Down, Page Up and the chapters.
 
 If the camera belongs to another program (v4l2-relayd turning a Cam Link into
 a webcam, say), `bin/setup` uses that program's copy and prints how to free
-the camera for the full picture.
+the camera for the full picture. Its picture is only as large as that program
+makes it: Omarchy's Cam Link relay sends 720p for video calls, so set
+`WIDTH=1920` and `HEIGHT=1080` in `/etc/v4l2-relayd.d/camlink.conf` and
+restart `v4l2-relayd@camlink`. Check the sync with a clap: record a few sharp
+claps in view of the camera, and the sound should land in the frame where the
+hands meet.
